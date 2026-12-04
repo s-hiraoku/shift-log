@@ -1,28 +1,64 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MemoryRecord } from "@shift-log/schema";
 import { apiFetch } from "@/lib/api";
-import { timelineEmptyMessage } from "@/lib/timeline";
+import {
+  TIMELINE_LOAD_MORE_LABEL,
+  applyTimelinePage,
+  timelineEmptyMessage,
+  timelineListPath,
+} from "@/lib/timeline";
+
+type TimelineResponse = {
+  items: MemoryRecord[];
+  next_cursor?: string | null;
+};
 
 export default function TimelinePage() {
   const [q, setQ] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [items, setItems] = useState<MemoryRecord[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const requestId = useRef(0);
 
   async function load(query = q) {
+    const id = ++requestId.current;
+    setLoadingMore(false);
     try {
-      const path = query
-        ? `/v1/search?q=${encodeURIComponent(query)}`
-        : "/v1/timeline";
-      const data = await apiFetch<{ items: MemoryRecord[] }>(path);
-      setItems(data.items);
+      const data = await apiFetch<TimelineResponse>(timelineListPath(query, null));
+      if (id !== requestId.current) return;
+      const next = applyTimelinePage([], data, "replace");
+      setItems(next.items);
+      setNextCursor(next.nextCursor);
       setSubmittedQuery(query);
       setError("");
     } catch (e) {
+      if (id !== requestId.current) return;
       setError(String(e));
+    }
+  }
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore) return;
+    const id = requestId.current;
+    const cursor = nextCursor;
+    setLoadingMore(true);
+    try {
+      const data = await apiFetch<TimelineResponse>(timelineListPath("", cursor));
+      if (id !== requestId.current) return;
+      const next = applyTimelinePage(items, data, "append");
+      setItems(next.items);
+      setNextCursor(next.nextCursor);
+      setError("");
+    } catch (e) {
+      if (id !== requestId.current) return;
+      setError(String(e));
+    } finally {
+      if (id === requestId.current) setLoadingMore(false);
     }
   }
 
@@ -76,6 +112,16 @@ export default function TimelinePage() {
             ))
           )}
         </ul>
+        {nextCursor ? (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void loadMore()}
+            disabled={loadingMore}
+          >
+            {loadingMore ? "読み込み中…" : TIMELINE_LOAD_MORE_LABEL}
+          </button>
+        ) : null}
       </section>
     </div>
   );

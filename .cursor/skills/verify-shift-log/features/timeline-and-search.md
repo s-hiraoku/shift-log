@@ -9,6 +9,7 @@ Timeline lists Markdown memories newest-first. Search filters by title, the desc
 - `search-match` keeps rows whose title, description, body, app name, or entity value contains the query, and drops the rest.
 - `search-miss` shows `「{query}」に一致する記憶はありません。` for a query that matches nothing.
 - `memory-open` opens `/memories/:id` from the title link and shows `Markdown 記憶`.
+- `timeline-load-more` follows `next_cursor`. The first `/v1/timeline` page is 50 memories. When `next_cursor` is a string, the list shows button `続きを読み込む`. Choosing it appends the next page. The button is absent when `next_cursor` is `null`, and absent during search (`/v1/search` has no cursor).
 
 ## How to get to it (user POV)
 
@@ -26,7 +27,8 @@ Preconditions:
 
 - **Empty state (unseeded instance only).** Run `node helpers/browser.mjs goto /timeline`. The list reads `まだ記憶がありません。収集を有効化して窓をアップロードしてください。`
 - **Seed if needed.** If the list is empty, complete `home-enable-and-seed` and return to `/timeline`.
-- **List.** Run `node helpers/browser.mjs goto /timeline` and `wait --text "10分サマリ"`. Rows show badges `ten_minute` and `desk` / `both` / `mobile`.
+- **List.** Run `node helpers/browser.mjs goto /timeline` and `wait --text "10分サマリ"`. Rows show badges `ten_minute` and `desk` / `both` / `mobile`. Demo seed is under 50 rows, so `続きを読み込む` is absent and `GET /v1/timeline` has `"next_cursor":null`.
+- **Next page.** With more than 50 memories, the first screen stops at 50 rows and shows `続きを読み込む`. `click --text "続きを読み込む"` appends the next page. The button leaves when the response `next_cursor` is `null`. A search does not show the button.
 - **Title/app match.** Run `node helpers/browser.mjs fill --placeholder "検索（タイトル・本文・アプリ）" --value "Code"` then `click --text "検索"`. Wait until `Code / Chrome — 10分サマリ` is visible and `Safari — 10分サマリ` is not. `Terminal / Slack — 10分サマリ` stays, because that row's apps include `Code`. Second view: `curl -sS -H "Authorization: Bearer $SHIFTLOG_API_TOKEN" "$SHIFTLOG_API_ORIGIN/v1/search?q=Code"` — every `items[].front_matter.apps` or title/body contains `Code`.
 - **Body match.** Replace the query with `pnpm test` (demo dual-window summary includes `Ran pnpm test`). Run `fill --placeholder "検索（タイトル・本文・アプリ）" --value "pnpm test"` and `click --text "検索"`. `Terminal / Slack — 10分サマリ` remains. `Code / Chrome — 10分サマリ` and `Safari — 10分サマリ` do not.
 - **Description match.** Fill `events across` and choose `検索`. The demo rows stay. Each row's description is `N events across M apps`, and that phrase is not in the title, body, or app names. API `q=events%20across` returns those items with `front_matter.description` containing `events across`. This demo seed stores no entity values, so do not expect an entity-only hit; entity values are searched the same way when a memory has them.
