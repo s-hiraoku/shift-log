@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { readPositiveInt } from "@shift-log/schema";
 import { createApp } from "./app.js";
 import { assertAuthConfigured } from "./middleware/auth.js";
 import { resolveShiftLogDataDir } from "./lib/persist.js";
@@ -22,7 +23,7 @@ const removed = purgeAllTenants();
 if (removed > 0) {
   console.log(`[retention] purged ${removed} expired raw window(s) or ten-minute memor(ies)`);
 }
-const sweepMs = Number(process.env.SHIFTLOG_RETENTION_SWEEP_MS ?? 60 * 60 * 1000);
+const sweepMs = readPositiveInt(process.env.SHIFTLOG_RETENTION_SWEEP_MS, 60 * 60 * 1000);
 setInterval(() => {
   const n = purgeAllTenants();
   if (n > 0) {
@@ -30,7 +31,7 @@ setInterval(() => {
   }
 }, sweepMs).unref();
 
-const port = Number(process.env.PORT ?? 8787);
+const port = readPositiveInt(process.env.PORT, 8787);
 // hostname 未指定だと Node は 0.0.0.0 / :: を掴み、収集した行動履歴が同一 LAN から読める。
 // 既定はループバックに閉じ、公開したい運用者だけが SHIFTLOG_BIND_HOST で広げる。
 const hostname = process.env.SHIFTLOG_BIND_HOST ?? "127.0.0.1";

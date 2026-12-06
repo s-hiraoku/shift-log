@@ -6,7 +6,11 @@ import type {
   WindowMetadata,
   WindowUpload,
 } from "@shift-log/schema";
-import { PermissionsConfigSchema, RAW_EVENT_RETENTION_HOURS } from "@shift-log/schema";
+import {
+  PermissionsConfigSchema,
+  RAW_EVENT_RETENTION_HOURS,
+  readPositiveInt,
+} from "@shift-log/schema";
 import {
   isPersistEnabled,
   isPostgresUrl,
@@ -83,9 +87,7 @@ export function isRawWindowExpired(
 export function tenMinuteRetentionDays(
   raw = process.env.SHIFTLOG_TEN_MINUTE_RETENTION_DAYS,
 ): number {
-  const n = raw === undefined || raw === "" ? 14 : Number(raw);
-  if (!Number.isFinite(n) || n < 1) return 14;
-  return Math.floor(n);
+  return readPositiveInt(raw, 14);
 }
 
 export function isTenMinuteMemoryExpired(

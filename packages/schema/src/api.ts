@@ -44,6 +44,12 @@ export const ContinueContextRequestSchema = z.object({
 });
 export type ContinueContextRequest = z.infer<typeof ContinueContextRequestSchema>;
 
+/** GET /v1/agent/recent. Same limit bounds as continue context: 1..36, default 12. */
+export const AgentRecentQuerySchema = z.object({
+  limit: z.coerce.number().int().positive().max(36).default(12),
+});
+export type AgentRecentQuery = z.infer<typeof AgentRecentQuerySchema>;
+
 export const ContinueMemorySchema = MemoryRecordSchema.extend({
   matched_by: MatchedBySchema,
 });
