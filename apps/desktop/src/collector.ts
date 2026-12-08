@@ -7,6 +7,7 @@ import {
   omitTitleFields,
   redactEvent,
   redactSensitiveText,
+  readPositiveInt,
   titleLooksPrivate,
   type InteractionEvent,
   type PermissionsConfig,
@@ -289,9 +290,10 @@ export async function main(): Promise<void> {
   const apiBase = process.env.SHIFTLOG_API_ORIGIN ?? "http://localhost:8787";
   const token = await resolveToken();
   const demo = process.argv.includes("--demo") || process.env.SHIFTLOG_DEMO === "1";
-  const tickMs = Number(process.env.SHIFTLOG_TICK_MS ?? (demo ? 15_000 : 5_000));
-  const flushMs = Number(
-    process.env.SHIFTLOG_FLUSH_MS ?? WINDOW_DURATION_MINUTES * 60 * 1000,
+  const tickMs = readPositiveInt(process.env.SHIFTLOG_TICK_MS, demo ? 15_000 : 5_000);
+  const flushMs = readPositiveInt(
+    process.env.SHIFTLOG_FLUSH_MS,
+    WINDOW_DURATION_MINUTES * 60 * 1000,
   );
 
   async function loadPermissions(): Promise<PermissionsConfig> {
