@@ -84,10 +84,8 @@ export function isRawWindowExpired(
   return new Date(metadata.window_end) < hoursAgo(RAW_EVENT_RETENTION_HOURS, now);
 }
 
-export function tenMinuteRetentionDays(
-  raw = process.env.SHIFTLOG_TEN_MINUTE_RETENTION_DAYS,
-): number {
-  return readPositiveInt(raw, 14);
+export function tenMinuteRetentionDays(raw?: string): number {
+  return readPositiveInt(raw ?? process.env.SHIFTLOG_TEN_MINUTE_RETENTION_DAYS, 14);
 }
 
 export function isTenMinuteMemoryExpired(

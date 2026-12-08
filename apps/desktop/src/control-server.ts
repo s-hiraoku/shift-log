@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
-import { readPositiveInt } from "@shift-log/schema";
 import type { DesktopCollector } from "./collector.js";
+import { readControlPort } from "./control-port.js";
 
 export type ControlState = {
   paused: boolean;
@@ -35,7 +35,7 @@ export function startControlServer(
   state: ControlState,
   opts: ControlServerOptions = {},
 ): Server {
-  const port = opts.port ?? readPositiveInt(process.env.SHIFTLOG_CONTROL_PORT, 8791);
+  const port = opts.port ?? readControlPort();
   const onQuit = opts.onQuit ?? (() => process.exit(0));
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
