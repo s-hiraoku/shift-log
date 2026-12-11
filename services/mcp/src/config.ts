@@ -1,6 +1,7 @@
+import { EnvParseError, readHttpOrigin } from "@shift-log/schema";
+
 export const BIND_HOST = "127.0.0.1";
 export const DEFAULT_PORT = 8790;
-export const DEFAULT_API_ORIGIN = "http://127.0.0.1:8787";
 export const MCP_PATH = "/mcp";
 
 const RESERVED_PORTS = new Set([8787, 8788, 8765, 8791]);
@@ -77,23 +78,12 @@ function readApiToken(
 }
 
 function readOrigin(env: Readonly<Record<string, string | undefined>>): string {
-  const raw = env.SHIFTLOG_API_ORIGIN || DEFAULT_API_ORIGIN;
-  let url: URL;
   try {
-    url = new URL(raw);
-  } catch {
-    throw new ConfigError("SHIFTLOG_API_ORIGIN must be an http(s) URL.");
+    return readHttpOrigin(env.SHIFTLOG_API_ORIGIN);
+  } catch (err) {
+    if (err instanceof EnvParseError) throw new ConfigError(err.message);
+    throw err;
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new ConfigError("SHIFTLOG_API_ORIGIN must be http or https.");
-  }
-  if (url.username || url.password) {
-    throw new ConfigError("SHIFTLOG_API_ORIGIN must not include credentials.");
-  }
-  if (url.pathname !== "/" && url.pathname !== "") {
-    throw new ConfigError("SHIFTLOG_API_ORIGIN must not include a path.");
-  }
-  return url.origin;
 }
 
 function readPort(

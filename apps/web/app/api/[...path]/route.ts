@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readHttpOrigin } from "@shift-log/schema";
 import { resolveBffApiToken } from "@/lib/bff-auth";
 
-const API_ORIGIN = process.env.SHIFTLOG_API_ORIGIN ?? "http://localhost:8787";
+const API_ORIGIN = readHttpOrigin(process.env.SHIFTLOG_API_ORIGIN);
 /** Server-only — never expose via NEXT_PUBLIC_*. */
 
 async function proxy(

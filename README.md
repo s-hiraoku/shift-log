@@ -121,7 +121,7 @@ pnpm --filter @shift-log/web dev          # http://localhost:3000
 ```bash
 SHIFTLOG_API_TOKEN=dev-token          # 必須。未設定なら起動しない
 # SHIFTLOG_API_TOKENS=alice:s1,bob:s2  # 任意。ユーザ単位でデータ分離
-SHIFTLOG_API_ORIGIN=http://localhost:8787
+SHIFTLOG_API_ORIGIN=http://127.0.0.1:8787
 # SHIFTLOG_DATA_DIR=./data             # 未設定時は ~/.local/share/shiftlog。相対パスはリポジトリルート基準
 # DATABASE_URL=postgresql://...        # Vercel では必須（Postgres）
 # CRON_SECRET=...                      # Vercel 毎時 purge
