@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
+import { readControlPort } from "./control-port.js";
 
-const port = process.env.SHIFTLOG_CONTROL_PORT ?? "8791";
+const port = readControlPort();
 const url = `http://127.0.0.1:${port}/`;
 const opener = process.platform === "darwin" ? "open" : "xdg-open";
 

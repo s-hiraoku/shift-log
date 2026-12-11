@@ -1,4 +1,5 @@
 import type { Context, Next } from "hono";
+import { readPositiveInt } from "@shift-log/schema";
 
 type Bucket = { count: number; resetAt: number };
 
@@ -9,8 +10,7 @@ export function resetRateLimitBuckets(): void {
 }
 
 function limitPerMinute(): number {
-  const n = Number(process.env.SHIFTLOG_RATE_LIMIT_PER_MIN ?? 60);
-  return Number.isFinite(n) && n > 0 ? n : 60;
+  return readPositiveInt(process.env.SHIFTLOG_RATE_LIMIT_PER_MIN, 60);
 }
 
 export function rateLimit() {
