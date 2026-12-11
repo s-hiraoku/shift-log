@@ -1,6 +1,6 @@
 # ShiftLog API reference (v1)
 
-Base URL: `$SHIFTLOG_API_ORIGIN` (local default `http://localhost:8787`)
+Base URL: `$SHIFTLOG_API_ORIGIN` (local default `http://127.0.0.1:8787`)
 
 All `/v1/*` routes require:
 
@@ -49,8 +49,10 @@ Authorization: Bearer <SHIFTLOG_API_TOKEN>
 
 ## Minimal continue example (JS)
 
+In this repository, read the variable with `readHttpOrigin` from `@shift-log/schema`. Outside the repo, a blank value falls back to the same origin:
+
 ```js
-const origin = process.env.SHIFTLOG_API_ORIGIN ?? "http://localhost:8787";
+const origin = process.env.SHIFTLOG_API_ORIGIN || "http://127.0.0.1:8787";
 const token = process.env.SHIFTLOG_API_TOKEN;
 if (!token) {
   throw new Error("SHIFTLOG_API_TOKEN must be set (fail-closed; do not default to dev-token)");

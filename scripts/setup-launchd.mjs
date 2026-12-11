@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 // Importing load-root-env.mjs would run loadRootEnv() inside setup and bake this
 // process's .env into the collector origin. Read the file with the same parser instead.
 import { parseEnvFile } from "./env-file.mjs";
+import { readHttpOrigin } from "../packages/schema/http-origin.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -17,7 +18,7 @@ export const TEMPLATE_CONTEXT = Object.freeze({
   nodePath: "{{NODE}}",
   repoRoot: "{{REPO}}",
   homeDir: "{{HOME}}",
-  apiOrigin: "http://localhost:8787",
+  apiOrigin: readHttpOrigin(undefined),
   mcp: true,
 });
 
@@ -45,7 +46,7 @@ export function createLaunchdContext({
   nodePath = process.execPath,
   repoRoot = REPO_ROOT,
   homeDir = homedir(),
-  apiOrigin = process.env.SHIFTLOG_API_ORIGIN ?? "http://localhost:8787",
+  apiOrigin = readHttpOrigin(process.env.SHIFTLOG_API_ORIGIN),
   mcp,
 } = {}) {
   const resolvedRoot = resolve(repoRoot);
@@ -203,7 +204,7 @@ export function parseArgs(argv, defaults = {}) {
     nodePath: process.execPath,
     repoRoot: REPO_ROOT,
     homeDir: homedir(),
-    apiOrigin: process.env.SHIFTLOG_API_ORIGIN ?? "http://localhost:8787",
+    apiOrigin: readHttpOrigin(process.env.SHIFTLOG_API_ORIGIN),
     ...defaults,
   };
   for (let i = 0; i < argv.length; i += 1) {
