@@ -74,6 +74,20 @@ describe("ShiftLog API", () => {
     expect(del.status).toBe(400);
   });
 
+  it("returns 400 for an invalid recent limit", async () => {
+    const over = await app.request("/v1/agent/recent?limit=200", { headers: authHeaders() });
+    expect(over.status).toBe(400);
+    expect((await over.json()).error).toBe("invalid_request");
+
+    const text = await app.request("/v1/agent/recent?limit=abc", { headers: authHeaders() });
+    expect(text.status).toBe(400);
+    expect((await text.json()).error).toBe("invalid_request");
+
+    const ok = await app.request("/v1/agent/recent?limit=12", { headers: authHeaders() });
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).mode).toBe("context_only");
+  });
+
   it("blocks window upload when default-off", async () => {
     const w = recentWindow("w1");
     const res = await app.request("/v1/windows", {

@@ -2,12 +2,14 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { ZodError } from "zod";
 import {
+  AgentRecentQuerySchema,
   ContinueContextRequestSchema,
   DeleteRequestSchema,
   PermissionsConfigSchema,
   TimelineQuerySchema,
   WindowUploadSchema,
   canCollect,
+  readPositiveInt,
 } from "@shift-log/schema";
 import { requireAuth } from "./middleware/auth.js";
 import { rateLimit } from "./middleware/rate-limit.js";
@@ -28,7 +30,7 @@ import {
 } from "./jobs/summarize.js";
 import { seedDemoData } from "./lib/demo.js";
 
-const MAX_UPLOAD_BYTES = Number(process.env.SHIFTLOG_MAX_UPLOAD_BYTES ?? 512_000);
+const MAX_UPLOAD_BYTES = readPositiveInt(process.env.SHIFTLOG_MAX_UPLOAD_BYTES, 512_000);
 
 type AppEnv = {
   Variables: {
@@ -236,8 +238,10 @@ export function createApp() {
    * "続きやって" returns context only — does not execute (no Computer Use).
    */
   app.get("/v1/agent/recent", (c) => {
-    const limit = Number(c.req.query("limit") ?? "12");
-    const memories = tenant(c).listMemories({ limit: Math.min(limit, 36) });
+    const query = AgentRecentQuerySchema.parse({
+      limit: c.req.query("limit") ?? "12",
+    });
+    const memories = tenant(c).listMemories({ limit: query.limit });
     return c.json({
       mode: "context_only",
       memories,
