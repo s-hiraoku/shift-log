@@ -86,7 +86,16 @@ describe("parseConfig", () => {
     const config = parseConfig(base, []);
     expect(config.port).toBe(8790);
     expect(config.apiOrigin).toBe("http://127.0.0.1:8787");
+    expect(parseConfig({ ...base, SHIFTLOG_API_ORIGIN: "" }, []).apiOrigin).toBe(
+      "http://127.0.0.1:8787",
+    );
     expect(parseConfig(base, ["--port", "0"]).port).toBe(0);
+  });
+
+  it("rejects an API origin with a path as ConfigError", () => {
+    expect(() =>
+      parseConfig({ ...base, SHIFTLOG_API_ORIGIN: "http://127.0.0.1:8787/v1" }, []),
+    ).toThrow(ConfigError);
   });
 });
 

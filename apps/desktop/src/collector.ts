@@ -7,6 +7,7 @@ import {
   omitTitleFields,
   redactEvent,
   redactSensitiveText,
+  readHttpOrigin,
   readPositiveInt,
   titleLooksPrivate,
   type InteractionEvent,
@@ -287,7 +288,7 @@ export function emitOsTick(
  * Never captures screenshots, mic, system audio, or keystroke text.
  */
 export async function main(): Promise<void> {
-  const apiBase = process.env.SHIFTLOG_API_ORIGIN ?? "http://localhost:8787";
+  const apiBase = readHttpOrigin(process.env.SHIFTLOG_API_ORIGIN);
   const token = await resolveToken();
   const demo = process.argv.includes("--demo") || process.env.SHIFTLOG_DEMO === "1";
   const tickMs = readPositiveInt(process.env.SHIFTLOG_TICK_MS, demo ? 15_000 : 5_000);

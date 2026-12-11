@@ -1,4 +1,16 @@
 /**
+ * http(s) origin for SHIFTLOG_API_ORIGIN.
+ * Blank uses the fallback (`http://127.0.0.1:8787`, the API's loopback bind).
+ * Credentials and a non-root path throw. The result is `URL.origin`.
+ * Implementation is `http-origin.mjs` so scripts can import it before `tsc`.
+ */
+export {
+  DEFAULT_API_ORIGIN,
+  EnvParseError,
+  readHttpOrigin,
+} from "../http-origin.mjs";
+
+/**
  * Positive integer for numeric environment settings.
  * Blank, non-finite, and values below 1 return `fallback`.
  * The result is never NaN, so a bad setting cannot skip a size or time limit.
