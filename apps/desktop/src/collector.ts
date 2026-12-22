@@ -36,6 +36,7 @@ export class DesktopCollector {
   private pausedLocal = false;
   private uploadError: string | undefined;
   private inputSampled = false;
+  private inputMissed = false;
 
   constructor(
     private permissions: PermissionsConfig,
@@ -88,6 +89,11 @@ export class DesktopCollector {
     if (canCollect(this.permissions) && !this.isPaused()) this.inputSampled = true;
   }
 
+  /** Marks the current window as only partly measured. */
+  markInputMissed(): void {
+    if (canCollect(this.permissions) && !this.isPaused()) this.inputMissed = true;
+  }
+
   observe(event: Omit<InteractionEvent, "device"> & { device?: "desk" }): void {
     if (!canCollect(this.permissions) || this.pausedLocal || this.permissions.paused) {
       return;
@@ -130,8 +136,10 @@ export class DesktopCollector {
     ).toISOString();
     const window_start = windowStart.toISOString();
     const events = this.buffer.splice(0, this.buffer.length);
-    const inputSampled = this.inputSampled;
+    // A partly measured window would report unmeasured apps as zero input.
+    const inputSampled = this.inputSampled && !this.inputMissed;
     this.inputSampled = false;
+    this.inputMissed = false;
     return {
       metadata: {
         window_id: `desk_${window_start}`,
@@ -159,7 +167,8 @@ export class DesktopCollector {
     });
   }
 
-  private restoreWindow(window: WindowUpload): void {
+  private restoreWindow(window: WindowUpload, inputMissed: boolean): void {
+    if (inputMissed) this.inputMissed = true;
     this.buffer.unshift(...window.events);
     if (window.metadata.input_sampled) this.inputSampled = true;
   }
@@ -170,6 +179,7 @@ export class DesktopCollector {
     retained: number;
     windowId?: string;
   }> {
+    const inputMissed = this.inputMissed;
     const snapshot = this.drainWindow(windowStart);
     if (snapshot.events.length === 0) {
       return { uploaded: false, retained: 0 };
@@ -177,7 +187,7 @@ export class DesktopCollector {
     try {
       const res = await this.upload(snapshot);
       if (!res.ok) {
-        this.restoreWindow(snapshot);
+        this.restoreWindow(snapshot, inputMissed);
         this.uploadError = `upload ${res.status}`;
         return {
           uploaded: false,
@@ -194,7 +204,7 @@ export class DesktopCollector {
         windowId: snapshot.metadata.window_id,
       };
     } catch (err) {
-      this.restoreWindow(snapshot);
+      this.restoreWindow(snapshot, inputMissed);
       this.uploadError = err instanceof Error ? err.message : String(err);
       return {
         uploaded: false,
@@ -307,6 +317,8 @@ export function emitOsTick(
         },
       });
     }
+  } else {
+    collector.markInputMissed();
   }
   return { app: observed.app, title: observed.title };
 }
@@ -395,6 +407,7 @@ export async function main(): Promise<void> {
     }
     const [observed, input] = await Promise.all([observeFrontWindow(), sampleInput()]);
     if (!observed) {
+      if (!input) collector.markInputMissed();
       console.warn("[desktop] front window unavailable (need Accessibility / xdotool)");
       return;
     }

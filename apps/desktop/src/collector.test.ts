@@ -256,6 +256,30 @@ describe("DesktopCollector", () => {
     expect(collector.drainWindow(new Date()).metadata.input_sampled).toBeUndefined();
   });
 
+  it("does not mark a window as input sampled when any probe in it failed", async () => {
+    const collector = new DesktopCollector(
+      PermissionsConfigSchema.parse({ enabled: true, memories_enabled: true }),
+      "http://localhost:8787",
+      "dev-token",
+    );
+    const input = { keyboard: true, pointer: false, intervalSeconds: 5 };
+    const code = { app: "Code", title: "shift-log" };
+    const preview = { app: "Preview", title: "doc.pdf" };
+
+    const last = emitOsTick(collector, code, null, input);
+    emitOsTick(collector, preview, last, null);
+    collector.upload = async () => new Response("api down", { status: 503 });
+    await collector.flushWindow(new Date());
+    // The retried window still contains the unmeasured period.
+    emitOsTick(collector, code, preview, input);
+    const partial = collector.drainWindow(new Date());
+    expect(partial.metadata.input_sampled).toBeUndefined();
+    expect(partial.events.some((event) => event.app === "Preview")).toBe(true);
+
+    emitOsTick(collector, code, null, input);
+    expect(collector.drainWindow(new Date()).metadata.input_sampled).toBe(true);
+  });
+
   it("records no input presence while paused, in private windows, or on excluded sites", () => {
     const collector = new DesktopCollector(
       PermissionsConfigSchema.parse({
