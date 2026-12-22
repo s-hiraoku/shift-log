@@ -18,7 +18,7 @@ const PATH_PREFIXES = new Set([
 
 function textsFrom(upload: WindowUpload, aggregate?: TenMinuteAggregate): string[] {
   const texts = upload.events.flatMap((e) => [e.summary, e.site, e.urlPath]).filter((s): s is string => Boolean(s));
-  if (aggregate) texts.push(...aggregate.spans.map((span) => span.title));
+  if (aggregate) texts.push(...aggregate.spans.flatMap((span) => span.titles));
   return texts;
 }
 
@@ -69,6 +69,13 @@ export function extractEntities(
     /(?:\/|(?:\.\.?\/))?(?:[A-Za-z0-9._-]+\/)+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}\b/g,
   )) {
     pushUnique(out, { kind: "file", value: match[0]! });
+  }
+
+  for (const event of upload.events) {
+    const file = event.meta?.file;
+    if (typeof file === "string" && file.trim()) {
+      pushUnique(out, { kind: "file", value: file.trim() });
+    }
   }
 
   return out;

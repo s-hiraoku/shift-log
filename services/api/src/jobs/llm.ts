@@ -32,10 +32,13 @@ function buildPrompt(
         start: span.start,
         end: span.end,
         app: span.app,
-        title: span.title,
+        titles: span.titles,
         site: span.site,
       })),
     )}`,
+    ...(aggregate.branches.length > 0
+      ? [`git_branches: ${JSON.stringify(aggregate.branches)}`]
+      : []),
     previous
       ? `previous_memory: ${JSON.stringify({ title: previous.title, body: previous.body })}`
       : "previous_memory: null",

@@ -236,6 +236,50 @@ describe("input presence", () => {
   });
 });
 
+describe("titles, file and branch within a span (#148)", () => {
+  const at = (minute: number) => `2026-09-11T06:4${minute}:00.000Z`;
+
+  it("keeps every file and page in the body, and file and branch in the record", async () => {
+    const code = (id: string, minute: number, file: string): InteractionEvent => ({
+      ...event(id, at(minute), "front_window_summary", "Code", `${file} — shift-log`),
+      meta: { file, project: "shift-log", branch: "main" },
+    });
+    const page = (id: string, minute: number, title: string): InteractionEvent =>
+      event(id, at(minute), "browser_navigation", "Chrome", title, "example.com");
+    const upload = ghosttySlackRoundTripUpload();
+    upload.events = [
+      code("a", 0, "collector.ts"),
+      code("b", 1, "ten-minute.ts"),
+      page("c", 2, "Page one"),
+      page("d", 3, "Page two"),
+      page("e", 4, "Page three"),
+    ];
+    const record = await summarizeTenMinuteWindow(new MemoryStore("span-titles"), upload);
+
+    expect(record.body).toContain("Code — collector.ts — shift-log / ten-minute.ts — shift-log");
+    expect(record.body).toContain("Chrome — Page one / Page two / Page three");
+    expect(record.front_matter.entities).toEqual(
+      expect.arrayContaining([
+        { kind: "file", value: "collector.ts" },
+        { kind: "file", value: "ten-minute.ts" },
+      ]),
+    );
+    expect(record.front_matter.branches).toEqual(["main"]);
+    expect(serializeMemoryMarkdown(record)).toContain('branches: ["main"]');
+  });
+
+  it("dedupes titles and drops the ones left longest ago past the cap", () => {
+    const titles = [...Array.from({ length: 11 }, (_, i) => `t${i}`), "t0"];
+    const upload = ghosttySlackRoundTripUpload();
+    upload.events = titles.map((title, i) =>
+      event(`e${String(i).padStart(2, "0")}`, at(0), "front_window_summary", "Code", title),
+    );
+    const { aggregate } = deterministicTenMinuteBody(upload);
+
+    expect(aggregate.spans[0]!.titles).toEqual([...titles.slice(2, 11), "t0"]);
+  });
+});
+
 describe("summarizeTenMinuteWindow projects", () => {
   it("writes projects onto memory front_matter", async () => {
     const store = new MemoryStore("projects-front-matter");
