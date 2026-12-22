@@ -1,4 +1,4 @@
-import { handle } from "hono/vercel";
+import { handle } from "@hono/vercel";
 import { createApp } from "../src/app.js";
 import { assertAuthConfigured } from "../src/middleware/auth.js";
 
