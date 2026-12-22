@@ -41,6 +41,7 @@ export const MemoryFrontMatterSchema = z.object({
   apps_dwell: z.record(z.string(), z.number().int().nonnegative()).optional(),
   sites: z.array(z.string()).optional(),
   projects: z.array(z.string()).optional(),
+  branches: z.array(z.string()).optional(),
   top_app: z.string().optional(),
   entities: z.array(MemoryEntitySchema).optional(),
 });
@@ -78,7 +79,10 @@ export function serializeMemoryMarkdown(record: MemoryRecord): string {
     ...(fm.projects && fm.projects.length > 0
       ? [`projects: [${fm.projects.map((p) => JSON.stringify(p)).join(", ")}]`]
       : []),
-    ...(fm.top_app ? [`top_app: ${JSON.stringify(fm.top_app)}`] : []),
+    ...(fm.branches && fm.branches.length > 0
+      ? [`branches: [${fm.branches.map((b) => JSON.stringify(b)).join(", ")}]`]
+      : []),
+    ...(fm.top_app ?[`top_app: ${JSON.stringify(fm.top_app)}`] : []),
     ...(fm.entities && fm.entities.length > 0
       ? [`entities: ${JSON.stringify(fm.entities)}`]
       : []),

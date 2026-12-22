@@ -3,7 +3,8 @@ import type { InteractionEvent, WindowUpload } from "@shift-log/schema";
 export type FocusSpan = {
   app: string;
   site?: string;
-  title: string;
+  /** Distinct titles in the span, ordered by last sighting. Never empty. */
+  titles: string[];
   start: string;
   end: string;
   dwell_seconds: number;
@@ -13,6 +14,7 @@ export type TenMinuteAggregate = {
   apps_dwell: Record<string, number>;
   sites: string[];
   projects: string[];
+  branches: string[];
   top_app?: string;
   spans: FocusSpan[];
   active_seconds: number;
@@ -26,14 +28,28 @@ function secondsBetween(start: string, end: string): number {
   return Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 1000));
 }
 
-function spanTitle(events: InteractionEvent[], app: string): string {
-  const windowSummaries = events
-    .filter((e) => e.type === "front_window_summary" && e.summary)
-    .map((e) => e.summary!);
-  if (windowSummaries.length > 0) return windowSummaries[windowSummaries.length - 1]!;
-  const summaries = events.filter((e) => e.summary).map((e) => e.summary!);
-  if (summaries.length > 0) return summaries[summaries.length - 1]!;
-  return app;
+const MAX_SPAN_TITLES = 10;
+
+/** Event types whose summary is a window, page, or screen title. */
+const TITLE_EVENT_TYPES = new Set<InteractionEvent["type"]>([
+  "front_window_summary",
+  "browser_navigation",
+  "screen_enter",
+]);
+
+function spanTitles(events: InteractionEvent[], app: string): string[] {
+  const titled = events.filter((e) => TITLE_EVENT_TYPES.has(e.type) && e.summary);
+  if (titled.length === 0) {
+    const summaries = events.filter((e) => e.summary).map((e) => e.summary!);
+    return [summaries[summaries.length - 1] ?? app];
+  }
+  const seen = new Set<string>();
+  for (const event of titled) {
+    // Re-insert so the cap drops the titles left longest ago.
+    seen.delete(event.summary!);
+    seen.add(event.summary!);
+  }
+  return [...seen].slice(-MAX_SPAN_TITLES);
 }
 
 function lastSite(events: InteractionEvent[]): string | undefined {
@@ -72,8 +88,15 @@ export function aggregateTenMinuteWindow(upload: WindowUpload): TenMinuteAggrega
 
   const sites = [...new Set(focused.map((e) => e.site).filter((s): s is string => Boolean(s)))];
   const projects = uniqueProjects(focused);
+  const branches = [
+    ...new Set(
+      focused
+        .map((e) => (typeof e.meta?.branch === "string" ? e.meta.branch.trim() : ""))
+        .filter(Boolean),
+    ),
+  ];
   if (focused.length === 0) {
-    return { apps_dwell: {}, sites, projects, spans: [], active_seconds: 0 };
+    return { apps_dwell: {}, sites, projects, branches, spans: [], active_seconds: 0 };
   }
 
   const groups: InteractionEvent[][] = [];
@@ -95,7 +118,7 @@ export function aggregateTenMinuteWindow(upload: WindowUpload): TenMinuteAggrega
     return {
       app,
       ...(site ? { site } : {}),
-      title: spanTitle(group, app),
+      titles: spanTitles(group, app),
       start,
       end,
       dwell_seconds: secondsBetween(start, end),
@@ -113,7 +136,7 @@ export function aggregateTenMinuteWindow(upload: WindowUpload): TenMinuteAggrega
     return dwell > (apps_dwell[best] ?? 0) ? app : best;
   }, undefined);
 
-  return { apps_dwell, sites, projects, top_app, spans, active_seconds };
+  return { apps_dwell, sites, projects, branches, top_app, spans, active_seconds };
 }
 
 export function renderTenMinuteBody(
@@ -132,7 +155,7 @@ export function renderTenMinuteBody(
       ? ["(なし)"]
       : aggregate.spans.map(
           (span) =>
-            `- ${clock(span.start)}-${clock(span.end)} ${span.app} — ${span.title}`,
+            `- ${clock(span.start)}-${clock(span.end)} ${span.app} — ${span.titles.join(" / ")}`,
         );
 
   const lines = [
