@@ -108,7 +108,7 @@ export type ExecFileFn = (
   args: string[],
 ) => Promise<{ stdout: string; stderr: string }>;
 
-const defaultExec: ExecFileFn = async (file, args) => {
+export const defaultExec: ExecFileFn = async (file, args) => {
   const { stdout, stderr } = await execFileAsync(file, args, {
     timeout: 2500,
     windowsHide: true,

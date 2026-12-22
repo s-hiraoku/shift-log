@@ -12,6 +12,8 @@ export const WindowMetadataSchema = z.object({
   event_count: z.number().int().nonnegative(),
   /** Collector paused for part of this window. */
   paused: z.boolean().default(false),
+  /** Input presence was measured, so no typing_presence event means no input. */
+  input_sampled: z.boolean().optional(),
   schema_version: z.literal("1"),
 });
 export type WindowMetadata = z.infer<typeof WindowMetadataSchema>;

@@ -20,6 +20,7 @@ import {
   observeFrontWindow,
   type FrontWindow,
 } from "./os-observe.js";
+import { createInputSampler, type InputSample } from "./input-activity.js";
 import { getApiToken } from "./credentials.js";
 import { startControlServer, type ControlState } from "./control-server.js";
 
@@ -34,6 +35,7 @@ export class DesktopCollector {
   private buffer: InteractionEvent[] = [];
   private pausedLocal = false;
   private uploadError: string | undefined;
+  private inputSampled = false;
 
   constructor(
     private permissions: PermissionsConfig,
@@ -81,6 +83,11 @@ export class DesktopCollector {
     });
   }
 
+  /** Marks the current window as one where input presence was measured. */
+  markInputSampled(): void {
+    if (canCollect(this.permissions) && !this.isPaused()) this.inputSampled = true;
+  }
+
   observe(event: Omit<InteractionEvent, "device"> & { device?: "desk" }): void {
     if (!canCollect(this.permissions) || this.pausedLocal || this.permissions.paused) {
       return;
@@ -123,6 +130,8 @@ export class DesktopCollector {
     ).toISOString();
     const window_start = windowStart.toISOString();
     const events = this.buffer.splice(0, this.buffer.length);
+    const inputSampled = this.inputSampled;
+    this.inputSampled = false;
     return {
       metadata: {
         window_id: `desk_${window_start}`,
@@ -133,6 +142,7 @@ export class DesktopCollector {
         event_count: events.length,
         paused: this.pausedLocal || this.permissions.paused,
         schema_version: "1",
+        ...(inputSampled ? { input_sampled: true } : {}),
       },
       events,
     };
@@ -149,8 +159,9 @@ export class DesktopCollector {
     });
   }
 
-  private restoreEvents(events: InteractionEvent[]): void {
-    this.buffer.unshift(...events);
+  private restoreWindow(window: WindowUpload): void {
+    this.buffer.unshift(...window.events);
+    if (window.metadata.input_sampled) this.inputSampled = true;
   }
 
   async flushWindow(windowStart: Date): Promise<{
@@ -166,7 +177,7 @@ export class DesktopCollector {
     try {
       const res = await this.upload(snapshot);
       if (!res.ok) {
-        this.restoreEvents(snapshot.events);
+        this.restoreWindow(snapshot);
         this.uploadError = `upload ${res.status}`;
         return {
           uploaded: false,
@@ -183,7 +194,7 @@ export class DesktopCollector {
         windowId: snapshot.metadata.window_id,
       };
     } catch (err) {
-      this.restoreEvents(snapshot.events);
+      this.restoreWindow(snapshot);
       this.uploadError = err instanceof Error ? err.message : String(err);
       return {
         uploaded: false,
@@ -242,6 +253,7 @@ export function emitOsTick(
   collector: DesktopCollector,
   observed: FrontWindow,
   last: { app: string; title: string } | null,
+  input: InputSample | null = null,
 ): { app: string; title: string } {
   const now = new Date().toISOString();
   const meta = eventMeta(observed);
@@ -279,12 +291,30 @@ export function emitOsTick(
       ...(meta ? { meta } : {}),
     });
   }
+  if (input) {
+    collector.markInputSampled();
+    if (input.keyboard || input.pointer) {
+      collector.observe({
+        id: `os_input_${Date.now()}`,
+        type: "typing_presence",
+        ts: now,
+        app: observed.app,
+        site: observed.site,
+        typing: {
+          active: input.keyboard,
+          pointerActive: input.pointer,
+          intervalSeconds: input.intervalSeconds,
+        },
+      });
+    }
+  }
   return { app: observed.app, title: observed.title };
 }
 
 /**
  * Collector loop. Default: observe the real frontmost window (macOS / Linux).
  * `--demo` keeps the previous synthetic loop for CI / machines without OS hooks.
+ * On macOS each tick also records whether there was keyboard or pointer input.
  * Never captures screenshots, mic, system audio, or keystroke text.
  */
 export async function main(): Promise<void> {
@@ -322,6 +352,7 @@ export async function main(): Promise<void> {
   let lastFront: { app: string; title: string } | null = null;
   let windowStart = new Date();
   const control: ControlState = { paused: collector.isPaused() };
+  const sampleInput = createInputSampler({ tickMs });
 
   async function flush(): Promise<void> {
     try {
@@ -362,12 +393,12 @@ export async function main(): Promise<void> {
       demoIdx = emitDemoTick(collector, demoApps, demoIdx);
       return;
     }
-    const observed = await observeFrontWindow();
+    const [observed, input] = await Promise.all([observeFrontWindow(), sampleInput()]);
     if (!observed) {
       console.warn("[desktop] front window unavailable (need Accessibility / xdotool)");
       return;
     }
-    lastFront = emitOsTick(collector, observed, lastFront);
+    lastFront = emitOsTick(collector, observed, lastFront, input);
     control.lastApp = observed.app;
     control.lastObserveAt = new Date().toISOString();
     console.log(

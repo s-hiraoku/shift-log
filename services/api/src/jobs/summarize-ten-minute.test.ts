@@ -191,6 +191,51 @@ describe("deterministicTenMinuteBody", () => {
   });
 });
 
+describe("input presence", () => {
+  function upload(sampled: boolean): WindowUpload {
+    const typing = (id: string, ts: string, app: string, active: boolean, pointerActive: boolean) => ({
+      id,
+      ts,
+      app,
+      type: "typing_presence" as const,
+      device: "desk" as const,
+      typing: { active, pointerActive, intervalSeconds: 5 },
+    });
+    return {
+      metadata: {
+        window_id: "w-input",
+        window_start: "2026-09-13T01:00:00.000Z",
+        window_end: "2026-09-13T01:10:00.000Z",
+        devices: ["desk"],
+        dual_lane: false,
+        event_count: 4,
+        paused: false,
+        ...(sampled ? { input_sampled: true } : {}),
+        schema_version: "1",
+      },
+      events: [
+        event("a", "2026-09-13T01:00:00.000Z", "app_switch", "Code", "Focused Code"),
+        typing("b", "2026-09-13T01:00:05.000Z", "Code", true, false),
+        typing("c", "2026-09-13T01:00:10.000Z", "Code", false, true),
+        event("d", "2026-09-13T01:05:00.000Z", "app_switch", "Preview", "Focused Preview"),
+      ],
+    };
+  }
+
+  it("separates time with input from time spent only viewing", () => {
+    const out = deterministicTenMinuteBody(upload(true));
+    expect(out.aggregate.apps_input_seconds).toEqual({ Code: 10, Preview: 0 });
+    expect(out.body).toContain("- 01:00 Code 300秒（入力あり 10秒）");
+    expect(out.body).toContain("- 01:00 Preview 300秒（入力あり 0秒）");
+  });
+
+  it("says nothing about input when the collector did not measure it", () => {
+    const out = deterministicTenMinuteBody(upload(false));
+    expect(out.aggregate.apps_input_seconds).toBeUndefined();
+    expect(out.body).not.toContain("入力あり");
+  });
+});
+
 describe("summarizeTenMinuteWindow projects", () => {
   it("writes projects onto memory front_matter", async () => {
     const store = new MemoryStore("projects-front-matter");
