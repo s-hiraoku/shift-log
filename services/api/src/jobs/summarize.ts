@@ -96,6 +96,7 @@ export async function summarizeTenMinuteWindow(
       apps_dwell: aggregate.apps_dwell,
       sites: aggregate.sites,
       ...(aggregate.projects.length > 0 ? { projects: aggregate.projects } : {}),
+      ...(aggregate.branches.length > 0 ? { branches: aggregate.branches } : {}),
       top_app: aggregate.top_app,
       entities,
     },
