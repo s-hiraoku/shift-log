@@ -1,5 +1,13 @@
-import { hostAndPath, isBrowserApp, titleLooksPrivate } from "@shift-log/schema";
+import {
+  hostAndPath,
+  isBrowserApp,
+  isSensitiveApp,
+  redactSensitiveText,
+  titleLooksPrivate,
+} from "@shift-log/schema";
 import { execFile } from "node:child_process";
+import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -95,6 +103,35 @@ export function interpretWindowTitle(app: string, title: string): WindowTitleMet
   return undefined;
 }
 
+/**
+ * AXDocument の file URL を、記録してよいパスにする。
+ * ホーム以下は `~` にし、秘密情報は伏せる。ローカルファイル以外は読まない。
+ */
+function documentPath(raw: string, home: string): string | undefined {
+  let path: string;
+  try {
+    path = fileURLToPath(raw, { windows: false });
+  } catch {
+    return undefined;
+  }
+  path = path.replace(/\/+$/, "");
+  if (!path) return undefined;
+  const root = home.replace(/\/+$/, "");
+  if (root && (path === root || path.startsWith(`${root}/`))) {
+    path = `~${path.slice(root.length)}`;
+  }
+  return redactSensitiveText(path);
+}
+
+// エディタとターミナルはタイトルから読み、ブラウザはタブの確認だけを使う。
+// パスワード管理アプリはアプリ名しか残さない。
+function readsDocument(app: string): boolean {
+  const key = app.trim().toLowerCase();
+  return (
+    !EDITOR_APPS.has(key) && !TERMINAL_APPS.has(key) && !isBrowserApp(app) && !isSensitiveApp(app)
+  );
+}
+
 function withTitleMeta(front: FrontWindow): FrontWindow {
   if (front.privateBrowsing || (isBrowserApp(front.app) && titleLooksPrivate(front.title))) {
     return { app: front.app, title: "", privateBrowsing: true };
@@ -133,8 +170,10 @@ export function siteFromTitle(title: string, app: string): string | undefined {
   return hostMatch?.[0]?.toLowerCase();
 }
 
-async function observeMac(exec: ExecFileFn): Promise<FrontWindow | null> {
+async function observeMac(exec: ExecFileFn, home: string): Promise<FrontWindow | null> {
   const script = [
+    // タイトルはタブを含みうるので、文書 URL は別の区切り文字で後ろに付ける
+    "set docSep to ASCII character 30",
     'tell application "System Events"',
     "  set p to first application process whose frontmost is true",
     "  set n to name of p",
@@ -142,11 +181,17 @@ async function observeMac(exec: ExecFileFn): Promise<FrontWindow | null> {
     "  try",
     "    set t to name of front window of p",
     "  end try",
-    "  return n & tab & t",
+    '  set d to ""',
+    "  try",
+    '    set d to value of attribute "AXDocument" of front window of p',
+    '    if d is missing value then set d to ""',
+    "  end try",
+    "  return n & tab & t & docSep & d",
     "end tell",
   ].join("\n");
   const { stdout } = await exec("osascript", ["-e", script]);
-  const [appRaw, ...rest] = stdout.replace(/\r/g, "").trim().split("\t");
+  const [front = "", documentUrl = ""] = stdout.replace(/\r/g, "").trim().split("\x1e");
+  const [appRaw, ...rest] = front.split("\t");
   const app = (appRaw ?? "").trim();
   if (!app) return null;
   let title = rest.join("\t").trim();
@@ -181,7 +226,7 @@ async function observeMac(exec: ExecFileFn): Promise<FrontWindow | null> {
       privateBrowsingUnknown = true;
     }
   }
-  return withTitleMeta({
+  const observed = withTitleMeta({
     app,
     title,
     site,
@@ -189,6 +234,8 @@ async function observeMac(exec: ExecFileFn): Promise<FrontWindow | null> {
     ...(privateBrowsing ? { privateBrowsing: true } : {}),
     ...(privateBrowsingUnknown ? { privateBrowsingUnknown: true } : {}),
   });
+  const file = readsDocument(app) ? documentPath(documentUrl.trim(), home) : undefined;
+  return file ? { ...observed, meta: { ...observed.meta, file } } : observed;
 }
 
 // Inside `tell application`, `tab` is the browser tab, not the tab character.
@@ -272,12 +319,12 @@ async function observeLinux(exec: ExecFileFn): Promise<FrontWindow | null> {
 }
 
 export async function observeFrontWindow(
-  opts: { platform?: NodeJS.Platform; exec?: ExecFileFn } = {},
+  opts: { platform?: NodeJS.Platform; exec?: ExecFileFn; home?: string } = {},
 ): Promise<FrontWindow | null> {
   const platform = opts.platform ?? process.platform;
   const exec = opts.exec ?? defaultExec;
   try {
-    if (platform === "darwin") return await observeMac(exec);
+    if (platform === "darwin") return await observeMac(exec, opts.home ?? homedir());
     if (platform === "linux") return await observeLinux(exec);
     return null;
   } catch {

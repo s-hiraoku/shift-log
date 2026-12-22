@@ -266,3 +266,68 @@ describe("observeFrontWindow", () => {
     expect(front?.title).toBe("");
   });
 });
+
+describe("observeFrontWindow AXDocument", () => {
+  function observe(app: string, documentUrl: string) {
+    const exec: ExecFileFn = async (_file, args) => {
+      if (args[1]?.includes("System Events")) {
+        return { stdout: `${app}\twindow\x1e${documentUrl}\n`, stderr: "" };
+      }
+      return { stdout: "normal\thttps://example.com/docs\n", stderr: "" };
+    };
+    return observeFrontWindow({ platform: "darwin", exec, home: "/Users/alice" });
+  }
+
+  it("asks System Events for the front window's AXDocument", async () => {
+    const scripts: string[] = [];
+    await observeFrontWindow({
+      platform: "darwin",
+      exec: async (_file, args) => {
+        scripts.push(args[1] ?? "");
+        return { stdout: "Preview\t\x1e\n", stderr: "" };
+      },
+    });
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0]).toContain('value of attribute "AXDocument" of front window of p');
+  });
+
+  it("puts the document path in meta.file with the home directory as ~", async () => {
+    const front = await observe(
+      "Preview",
+      "file:///Users/alice/Documents/%E8%A6%8B%E7%A9%8D%20v2.pdf",
+    );
+    expect(front?.title).toBe("window");
+    expect(front?.meta).toEqual({ file: "~/Documents/見積 v2.pdf" });
+  });
+
+  it("drops the trailing slash of a package document", async () => {
+    const front = await observe("Pages", "file:///Users/alice/Desktop/plan.pages/");
+    expect(front?.meta).toEqual({ file: "~/Desktop/plan.pages" });
+  });
+
+  it("does not treat a sibling of the home directory as ~", async () => {
+    const front = await observe("Preview", "file:///Users/alice2/a.pdf");
+    expect(front?.meta).toEqual({ file: "/Users/alice2/a.pdf" });
+  });
+
+  it("redacts personal data in the path", async () => {
+    const front = await observe("Preview", "file:///Users/alice/Mail/taro%40example.co.jp");
+    expect(front?.meta).toEqual({ file: "~/Mail/[email]" });
+  });
+
+  it.each(["", "missing value", "https://example.com/a.pdf", "file://server/share/a.pdf"])(
+    "keeps the title-only result for document %j",
+    async (documentUrl) => {
+      const front = await observe("Preview", documentUrl);
+      expect(front).toEqual({ app: "Preview", title: "window", site: undefined });
+    },
+  );
+
+  it.each(["1Password", "Safari", "Google Chrome", "Code", "Terminal"])(
+    "does not read the document of %s",
+    async (app) => {
+      const front = await observe(app, "file:///Users/alice/secret.txt");
+      expect(front?.meta?.file).toBeUndefined();
+    },
+  );
+});
