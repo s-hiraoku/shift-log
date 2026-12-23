@@ -58,6 +58,26 @@ describe("idle time in the ten minute aggregate", () => {
     ).toBe(480);
   });
 
+  it("keeps the work before an absence when a second idle_end follows", () => {
+    // The user came back, paused at once, and resumed later.
+    expect(
+      aggregate([
+        event("app_switch", 0, "Code"),
+        event("idle_start", 2),
+        event("pause", 5),
+        event("resume", 7),
+        event("idle_end", 7),
+      ]).active_seconds,
+    ).toBe(420);
+  });
+
+  it("ends an absence from an earlier window at the first pause", () => {
+    expect(
+      aggregate([event("pause", 3), event("resume", 5), event("idle_end", 5), event("app_switch", 0, "Code")])
+        .active_seconds,
+    ).toBe(420);
+  });
+
   it("drops an app that was in front only while the user was away", () => {
     const result = aggregate([
       event("app_switch", 0, "Code"),

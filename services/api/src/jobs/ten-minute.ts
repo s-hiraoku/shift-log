@@ -88,14 +88,18 @@ function uniqueProjects(events: InteractionEvent[]): string[] {
 type Interval = { start: number; end: number };
 
 /**
- * Periods the user was away, clipped to the window. An idle_end without a start
- * continues from an earlier window. Pause and resume need the user, so they end it.
+ * Periods the user was away, clipped to the window. Pause and resume need the user,
+ * so they end an absence. An idle_end continues from an earlier window only if no
+ * idle event comes before it in this one.
  */
 function idleIntervals({ metadata, events }: WindowUpload): Interval[] {
   const windowStart = Date.parse(metadata.window_start);
   const windowEnd = Date.parse(metadata.window_end);
   const intervals: Interval[] = [];
   let since: number | undefined;
+  let idleSeen = false;
+  /** The first pause or resume: the user was there. */
+  let firstPresent: number | undefined;
   const close = (start: number, end: number) => {
     const clipped = { start: Math.max(start, windowStart), end: Math.min(end, windowEnd) };
     if (clipped.end > clipped.start) intervals.push(clipped);
@@ -104,12 +108,16 @@ function idleIntervals({ metadata, events }: WindowUpload): Interval[] {
     const at = Date.parse(event.ts);
     if (event.type === "idle_start") {
       since ??= at;
+      idleSeen = true;
     } else if (event.type === "idle_end") {
-      close(since ?? windowStart, at);
+      if (since !== undefined) close(since, at);
+      else if (!idleSeen) close(windowStart, firstPresent ?? at);
       since = undefined;
-    } else if ((event.type === "pause" || event.type === "resume") && since !== undefined) {
-      close(since, at);
+      idleSeen = true;
+    } else if (event.type === "pause" || event.type === "resume") {
+      if (since !== undefined) close(since, at);
       since = undefined;
+      firstPresent ??= at;
     }
   }
   if (since !== undefined) close(since, windowEnd);
