@@ -4,5 +4,5 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-tray-icon = "0.26"
+tray-icon = "0.29"
 tao = "0.38"
