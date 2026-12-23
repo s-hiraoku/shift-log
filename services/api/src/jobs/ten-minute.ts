@@ -85,6 +85,37 @@ function uniqueProjects(events: InteractionEvent[]): string[] {
   return projects;
 }
 
+type Interval = { start: number; end: number };
+
+/**
+ * Periods the user was away, clipped to the window. An idle_end without a start
+ * continues from an earlier window. Pause and resume need the user, so they end it.
+ */
+function idleIntervals({ metadata, events }: WindowUpload): Interval[] {
+  const windowStart = Date.parse(metadata.window_start);
+  const windowEnd = Date.parse(metadata.window_end);
+  const intervals: Interval[] = [];
+  let since: number | undefined;
+  const close = (start: number, end: number) => {
+    const clipped = { start: Math.max(start, windowStart), end: Math.min(end, windowEnd) };
+    if (clipped.end > clipped.start) intervals.push(clipped);
+  };
+  for (const event of [...events].sort((a, b) => a.ts.localeCompare(b.ts))) {
+    const at = Date.parse(event.ts);
+    if (event.type === "idle_start") {
+      since ??= at;
+    } else if (event.type === "idle_end") {
+      close(since ?? windowStart, at);
+      since = undefined;
+    } else if ((event.type === "pause" || event.type === "resume") && since !== undefined) {
+      close(since, at);
+      since = undefined;
+    }
+  }
+  if (since !== undefined) close(since, windowEnd);
+  return intervals;
+}
+
 function inputSeconds(
   events: InteractionEvent[],
   appsDwell: Record<string, number>,
@@ -130,19 +161,33 @@ export function aggregateTenMinuteWindow(upload: WindowUpload): TenMinuteAggrega
   }
 
   const starts = groups.map((group) => group[0]!.ts);
-  const spans: FocusSpan[] = groups.map((group, i) => {
+  const idle = idleIntervals(upload);
+  const spans: FocusSpan[] = groups.flatMap((group, i) => {
     const app = group[0]!.app!;
     const start = starts[i]!;
-    const end = starts[i + 1] ?? metadata.window_end;
+    const until = starts[i + 1] ?? metadata.window_end;
+    const from = Date.parse(start);
+    const to = Date.parse(until);
+    const awaySeconds = idle.reduce((sum, away) => {
+      const overlap = Math.min(away.end, to) - Math.max(away.start, from);
+      return sum + Math.max(0, Math.round(overlap / 1000));
+    }, 0);
+    const dwell = Math.max(0, secondsBetween(start, until) - awaySeconds);
+    // In front only while nobody was there.
+    if (awaySeconds > 0 && dwell === 0) return [];
+    // A span the user walked away from ends when they left.
+    const left = idle.find((away) => away.start < to && away.end >= to);
     const site = lastSite(group);
-    return {
-      app,
-      ...(site ? { site } : {}),
-      titles: spanTitles(group, app),
-      start,
-      end,
-      dwell_seconds: secondsBetween(start, end),
-    };
+    return [
+      {
+        app,
+        ...(site ? { site } : {}),
+        titles: spanTitles(group, app),
+        start,
+        end: left ? new Date(Math.max(left.start, from)).toISOString() : until,
+        dwell_seconds: dwell,
+      },
+    ];
   });
 
   const apps_dwell: Record<string, number> = {};
