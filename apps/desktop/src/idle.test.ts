@@ -65,6 +65,24 @@ describe("DesktopCollector.trackIdle", () => {
     ]);
   });
 
+  it("does not start an absence before the failed measurement that ended the last one", () => {
+    const collector = enabled();
+    vi.useFakeTimers({ now: new Date("2026-09-12T00:04:00.000Z") });
+    collector.trackIdle({ away: true, idleSeconds: 60 });
+    vi.setSystemTime(new Date("2026-09-12T00:05:00.000Z"));
+    collector.trackIdle(null);
+    vi.setSystemTime(new Date("2026-09-12T00:05:05.000Z"));
+    collector.trackIdle({ away: true, idleSeconds: 125 });
+    vi.setSystemTime(new Date("2026-09-12T00:08:00.000Z"));
+    collector.trackIdle({ away: false, idleSeconds: 0 });
+    expect(collector.drainWindow(new Date()).events.map((e) => [e.type, e.ts])).toEqual([
+      ["idle_start", "2026-09-12T00:03:00.000Z"],
+      ["idle_end", "2026-09-12T00:05:00.000Z"],
+      ["idle_start", "2026-09-12T00:05:00.000Z"],
+      ["idle_end", "2026-09-12T00:08:00.000Z"],
+    ]);
+  });
+
   it("does not upload a window that only has an idle marker", async () => {
     const collector = enabled();
     collector.upload = vi.fn();

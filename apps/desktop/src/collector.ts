@@ -40,6 +40,8 @@ export class DesktopCollector {
   private inputMissed = false;
   /** Set while the user is away: the time of the last input before leaving. */
   private awaySince: number | undefined;
+  /** The time of the latest idle_end. A new absence cannot start before it. */
+  private backSince: number | undefined;
 
   constructor(
     private permissions: PermissionsConfig,
@@ -101,8 +103,11 @@ export class DesktopCollector {
     if (away === (this.awaySince !== undefined)) return { away, returned: false };
 
     const lastInput = Date.now() - (sample?.idleSeconds ?? 0) * 1000;
-    const at = Math.max(lastInput, this.awaySince ?? lastInput);
+    // A failed measurement ends an absence without any input, so the last input
+    // can be older than the latest idle_end.
+    const at = Math.max(lastInput, (away ? this.backSince : this.awaySince) ?? lastInput);
     this.awaySince = away ? at : undefined;
+    if (!away) this.backSince = at;
     const type = away ? "idle_start" : "idle_end";
     this.observe({ id: `${type}_${Date.now()}`, type, ts: new Date(at).toISOString() });
     return { away, returned: !away };
