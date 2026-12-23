@@ -40,8 +40,13 @@ export const InteractionEventSchema = z.object({
   /** Typing presence only: whether input occurred, never the content. */
   typing: z
     .object({
+      /** Keyboard input occurred. */
       active: z.boolean(),
       approxChars: z.number().int().nonnegative().optional(),
+      /** Mouse or trackpad input occurred. */
+      pointerActive: z.boolean().optional(),
+      /** Length of the period the flags cover. */
+      intervalSeconds: z.number().int().nonnegative().optional(),
     })
     .optional(),
   shortcut: z.string().optional(),

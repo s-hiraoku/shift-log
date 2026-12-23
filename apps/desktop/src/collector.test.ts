@@ -226,6 +226,83 @@ describe("DesktopCollector", () => {
     expect(window.events.some((e) => e.type === "typing_presence")).toBe(false);
   });
 
+  it("records input presence for the front app, only when there was input", async () => {
+    const collector = new DesktopCollector(
+      PermissionsConfigSchema.parse({
+        enabled: true,
+        memories_enabled: true,
+        title_policy: { Slack: "app_only" },
+      }),
+      "http://localhost:8787",
+      "dev-token",
+    );
+    const front = { app: "Slack", title: "alice（DM）" };
+    const last = emitOsTick(collector, front, null, {
+      keyboard: true,
+      pointer: false,
+      intervalSeconds: 5,
+    });
+    emitOsTick(collector, front, last, { keyboard: false, pointer: false, intervalSeconds: 5 });
+    collector.upload = async () => new Response("api down", { status: 503 });
+    await collector.flushWindow(new Date());
+    const window = collector.drainWindow(new Date());
+    expect(window.metadata.input_sampled).toBe(true);
+    const typing = window.events.filter((event) => event.type === "typing_presence");
+    expect(typing).toHaveLength(1);
+    expect(typing[0]).toMatchObject({
+      app: "Slack",
+      typing: { active: true, pointerActive: false, intervalSeconds: 5 },
+    });
+    expect(collector.drainWindow(new Date()).metadata.input_sampled).toBeUndefined();
+  });
+
+  it("does not mark a window as input sampled when any probe in it failed", async () => {
+    const collector = new DesktopCollector(
+      PermissionsConfigSchema.parse({ enabled: true, memories_enabled: true }),
+      "http://localhost:8787",
+      "dev-token",
+    );
+    const input = { keyboard: true, pointer: false, intervalSeconds: 5 };
+    const code = { app: "Code", title: "shift-log" };
+    const preview = { app: "Preview", title: "doc.pdf" };
+
+    const last = emitOsTick(collector, code, null, input);
+    emitOsTick(collector, preview, last, null);
+    collector.upload = async () => new Response("api down", { status: 503 });
+    await collector.flushWindow(new Date());
+    // The retried window still contains the unmeasured period.
+    emitOsTick(collector, code, preview, input);
+    const partial = collector.drainWindow(new Date());
+    expect(partial.metadata.input_sampled).toBeUndefined();
+    expect(partial.events.some((event) => event.app === "Preview")).toBe(true);
+
+    emitOsTick(collector, code, null, input);
+    expect(collector.drainWindow(new Date()).metadata.input_sampled).toBe(true);
+  });
+
+  it("records no input presence while paused, in private windows, or on excluded sites", () => {
+    const collector = new DesktopCollector(
+      PermissionsConfigSchema.parse({
+        enabled: true,
+        memories_enabled: true,
+        sites: { mode: "exclude_listed", exclude: ["github.com"], include_only: [] },
+      }),
+      "http://localhost:8787",
+      "dev-token",
+    );
+    const input = { keyboard: true, pointer: true, intervalSeconds: 5 };
+    emitOsTick(collector, { app: "Google Chrome", title: "", privateBrowsing: true }, null, input);
+    emitOsTick(collector, { app: "Google Chrome", title: "PR", site: "github.com" }, null, input);
+    const events = collector.drainWindow(new Date()).events;
+    expect(events.filter((event) => event.type === "typing_presence")).toEqual([]);
+
+    collector.pause();
+    emitOsTick(collector, { app: "Code", title: "shift-log" }, null, input);
+    const paused = collector.drainWindow(new Date());
+    expect(paused.events.map((event) => event.type)).toEqual(["pause"]);
+    expect(paused.metadata.input_sampled).toBeUndefined();
+  });
+
   it("records no events for an incognito window", () => {
     const collector = new DesktopCollector(
       PermissionsConfigSchema.parse({

@@ -18,6 +18,11 @@ export type TenMinuteAggregate = {
   top_app?: string;
   spans: FocusSpan[];
   active_seconds: number;
+  /**
+   * Part of apps_dwell with keyboard or pointer input; the rest was only viewed.
+   * Absent when the collector did not measure input.
+   */
+  apps_input_seconds?: Record<string, number>;
 };
 
 function clock(iso: string): string {
@@ -80,6 +85,21 @@ function uniqueProjects(events: InteractionEvent[]): string[] {
   return projects;
 }
 
+function inputSeconds(
+  events: InteractionEvent[],
+  appsDwell: Record<string, number>,
+): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(appsDwell).map(([app, dwell]) => {
+      const seconds = events
+        .filter((e) => e.app === app && (e.typing?.active || e.typing?.pointerActive))
+        .reduce((sum, e) => sum + (e.typing?.intervalSeconds ?? 0), 0);
+      // A period can start before the span does, so never exceed the dwell.
+      return [app, Math.min(seconds, dwell)];
+    }),
+  );
+}
+
 export function aggregateTenMinuteWindow(upload: WindowUpload): TenMinuteAggregate {
   const { metadata, events } = upload;
   const focused = [...events]
@@ -136,7 +156,16 @@ export function aggregateTenMinuteWindow(upload: WindowUpload): TenMinuteAggrega
     return dwell > (apps_dwell[best] ?? 0) ? app : best;
   }, undefined);
 
-  return { apps_dwell, sites, projects, branches, top_app, spans, active_seconds };
+  return {
+    apps_dwell,
+    sites,
+    projects,
+    branches,
+    top_app,
+    spans,
+    active_seconds,
+    ...(metadata.input_sampled ? { apps_input_seconds: inputSeconds(focused, apps_dwell) } : {}),
+  };
 }
 
 export function renderTenMinuteBody(
@@ -148,7 +177,11 @@ export function renderTenMinuteBody(
     aggregate.spans.length === 0
       ? ["(なし)"]
       : Object.entries(aggregate.apps_dwell).map(
-          ([app, seconds]) => `- ${windowClock} ${app} ${seconds}秒`,
+          ([app, seconds]) => {
+            const input = aggregate.apps_input_seconds?.[app];
+            const suffix = input === undefined ? "" : `（入力あり ${input}秒）`;
+            return `- ${windowClock} ${app} ${seconds}秒${suffix}`;
+          },
         );
   const spanLines =
     aggregate.spans.length === 0
