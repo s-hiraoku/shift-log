@@ -21,6 +21,7 @@ import {
   type FrontWindow,
 } from "./os-observe.js";
 import { createInputSampler, type InputSample } from "./input-activity.js";
+import { createIdleProbe, type IdleSample } from "./idle.js";
 import { getApiToken } from "./credentials.js";
 import { startControlServer, type ControlState } from "./control-server.js";
 
@@ -37,6 +38,8 @@ export class DesktopCollector {
   private uploadError: string | undefined;
   private inputSampled = false;
   private inputMissed = false;
+  /** Set while the user is away: the time of the last input before leaving. */
+  private awaySince: number | undefined;
 
   constructor(
     private permissions: PermissionsConfig,
@@ -82,6 +85,27 @@ export class DesktopCollector {
       device: "desk",
       summary: "Collection resumed from menu bar",
     });
+  }
+
+  /**
+   * Emits idle_start / idle_end when the user leaves or comes back. Both are
+   * dated at the last input, so the wait for the threshold is not counted.
+   * A null sample (cannot be measured) counts as present.
+   */
+  trackIdle(sample: IdleSample | null): { away: boolean; returned: boolean } {
+    // Nothing can be recorded now, so keep the state until it can.
+    if (!canCollect(this.permissions) || this.isPaused()) {
+      return { away: false, returned: false };
+    }
+    const away = sample?.away ?? false;
+    if (away === (this.awaySince !== undefined)) return { away, returned: false };
+
+    const lastInput = Date.now() - (sample?.idleSeconds ?? 0) * 1000;
+    const at = Math.max(lastInput, this.awaySince ?? lastInput);
+    this.awaySince = away ? at : undefined;
+    const type = away ? "idle_start" : "idle_end";
+    this.observe({ id: `${type}_${Date.now()}`, type, ts: new Date(at).toISOString() });
+    return { away, returned: !away };
   }
 
   /** Marks the current window as one where input presence was measured. */
@@ -181,7 +205,9 @@ export class DesktopCollector {
   }> {
     const inputMissed = this.inputMissed;
     const snapshot = this.drainWindow(windowStart);
-    if (snapshot.events.length === 0) {
+    // A window spent entirely away has nothing to remember. A later idle_end still
+    // tells the server that the user was away from the start of its window.
+    if (snapshot.events.every((e) => e.type === "idle_start" || e.type === "idle_end")) {
       return { uploaded: false, retained: 0 };
     }
     try {
@@ -327,6 +353,7 @@ export function emitOsTick(
  * Collector loop. Default: observe the real frontmost window (macOS / Linux).
  * `--demo` keeps the previous synthetic loop for CI / machines without OS hooks.
  * On macOS each tick also records whether there was keyboard or pointer input.
+ * Nothing is observed while the user is idle or the screen is locked.
  * Never captures screenshots, mic, system audio, or keystroke text.
  */
 export async function main(): Promise<void> {
@@ -365,6 +392,9 @@ export async function main(): Promise<void> {
   let windowStart = new Date();
   const control: ControlState = { paused: collector.isPaused() };
   const sampleInput = createInputSampler({ tickMs });
+  const probeIdle = createIdleProbe({
+    thresholdSeconds: readPositiveInt(process.env.SHIFTLOG_IDLE_SECONDS, 60),
+  });
 
   async function flush(): Promise<void> {
     try {
@@ -405,6 +435,11 @@ export async function main(): Promise<void> {
       demoIdx = emitDemoTick(collector, demoApps, demoIdx);
       return;
     }
+    const { away, returned } = collector.trackIdle(await probeIdle());
+    if (away) return;
+    // Record the front window again, so that the time after coming back is counted
+    // even if nothing changed. The app is kept to avoid an extra app_switch.
+    if (returned && lastFront) lastFront = { app: lastFront.app, title: "\0" };
     const [observed, input] = await Promise.all([observeFrontWindow(), sampleInput()]);
     if (!observed) {
       if (!input) collector.markInputMissed();

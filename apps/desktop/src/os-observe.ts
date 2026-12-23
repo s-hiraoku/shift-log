@@ -148,6 +148,8 @@ export type ExecFileFn = (
 export const defaultExec: ExecFileFn = async (file, args) => {
   const { stdout, stderr } = await execFileAsync(file, args, {
     timeout: 2500,
+    // `ioreg -c IOHIDSystem` lists the whole registry tree.
+    maxBuffer: 16 * 1024 * 1024,
     windowsHide: true,
   });
   return { stdout: String(stdout), stderr: String(stderr) };

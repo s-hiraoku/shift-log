@@ -24,6 +24,9 @@ export const EventTypeSchema = z.enum([
   "notification_close",
   "pause",
   "resume",
+  /** The user left or locked the screen; ts is the last input. */
+  "idle_start",
+  "idle_end",
 ]);
 export type EventType = z.infer<typeof EventTypeSchema>;
 
