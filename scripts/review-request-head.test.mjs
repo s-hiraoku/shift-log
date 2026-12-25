@@ -44,6 +44,29 @@ const barePost = `
           gh api -X POST "repos/$REPO/issues/$PR/comments" -f body='@codex review' --silent
 `;
 
+const markerOnSkipOnly = `
+          already_requested=$(jq -r --arg sha "$HEAD_SHA" '
+            [
+              .[]
+              | select((.body // "") | test("(^|\\\\s)@codex\\\\s+review(\\\\s|$)"; "i"))
+              | select((.body // "") | test("<!--\\\\s*codex-review-request:v1\\\\s+" + $sha + "\\\\s*-->"))
+            ] | length > 0
+          ' <<<"$comments")
+          request_body='@codex review'
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$request_body" --silent
+`;
+
+const markerWithoutMention = `
+          already_requested=$(jq -r --arg sha "$HEAD_SHA" '
+            [
+              .[]
+              | select((.body // "") | test("<!--\\\\s*codex-review-request:v1\\\\s+" + $sha + "\\\\s*-->"))
+            ] | length > 0
+          ' <<<"$comments")
+          request_body=$(printf '@codex review\\n<!-- codex-review-request:v1 %s -->' "$HEAD_SHA")
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$request_body" --silent
+`;
+
 function rel(path) {
   return relative(root, path).split(sep).join("/");
 }
@@ -57,7 +80,32 @@ function isReviewTrigger(text) {
 }
 
 function postsCodexReview(text) {
-  return /gh api\s+-X POST[\s\S]{0,200}@codex review/i.test(text);
+  return /gh api\s+-X POST[\s\S]{0,240}(?:@codex review|\$request_body)/i.test(text);
+}
+
+function postedBodyHasHeadMarker(text) {
+  const printed = text.match(
+    /request_body=\$\(printf\s+'([^']*)'\s+"\$HEAD_SHA"\)/,
+  );
+  if (printed) {
+    return (
+      /@codex review/.test(printed[1]) &&
+      /codex-review-request:v1/.test(printed[1])
+    );
+  }
+  return /(?:^|[\s"'=])body=['"][^'"]*@codex review[^'"]*codex-review-request:v1[^'"]*['"]/m.test(
+    text,
+  );
+}
+
+function skipRequiresMentionAndMarker(text) {
+  const skip = text.match(/already_requested=\$\(jq[\s\S]*?<<<"\$comments"\)/);
+  if (!skip) return false;
+  return (
+    /@codex\\+s\+review/.test(skip[0]) &&
+    /codex-review-request:v1/.test(skip[0]) &&
+    /--arg sha "\$HEAD_SHA"/.test(skip[0])
+  );
 }
 
 function reviewRequestViolations(label, text) {
@@ -70,11 +118,13 @@ function reviewRequestViolations(label, text) {
   }
   if (postsCodexReview(text)) {
     const barePost = /(?:^|[\s"'=])body=['"]@codex review['"]/m.test(text);
-    const keyed =
-      /codex-review-request:v1/.test(text) &&
-      /HEAD_SHA/.test(text) &&
-      /--arg sha "\$HEAD_SHA"/.test(text);
-    if (barePost || !keyed) hits.push(`${label}:codex-review-body`);
+    const bareVar = /request_body=['"]@codex review['"]/.test(text);
+    if (barePost || bareVar || !postedBodyHasHeadMarker(text)) {
+      hits.push(`${label}:codex-review-body`);
+    }
+    if (!skipRequiresMentionAndMarker(text)) {
+      hits.push(`${label}:codex-review-skip`);
+    }
   }
   return hits;
 }
@@ -95,6 +145,22 @@ describe("review trigger workflows key requests by HEAD SHA", () => {
   it("rejects a Codex review request that does not record the HEAD SHA", () => {
     const hits = reviewRequestViolations("bare-post", barePost);
     assert.ok(hits.length > 0, "a request without the HEAD SHA marker must fail this check");
+  });
+
+  it("rejects a posted request_body that drops the HEAD SHA marker", () => {
+    const hits = reviewRequestViolations("marker-on-skip-only", markerOnSkipOnly);
+    assert.ok(
+      hits.some((hit) => hit.endsWith(":codex-review-body")),
+      "skip-side marker text must not hide a posted body without the HEAD SHA",
+    );
+  });
+
+  it("rejects skip logic that treats a marker-only comment as a request", () => {
+    const hits = reviewRequestViolations("marker-without-mention", markerWithoutMention);
+    assert.ok(
+      hits.some((hit) => hit.endsWith(":codex-review-skip")),
+      "a marker without @codex review must not count as an existing request",
+    );
   });
 
   it("does not use commit dates to decide a review was already requested", () => {

@@ -110,6 +110,7 @@ jobs:
           already_requested=$(jq -r --arg sha "$HEAD_SHA" '
             [
               .[]
+              | select((.body // "") | test("(^|\\s)@codex\\s+review(\\s|$)"; "i"))
               | select((.body // "") | test("<!--\\s*codex-review-request:v1\\s+" + $sha + "\\s*-->"))
             ] | length > 0
           ' <<<"$comments")
