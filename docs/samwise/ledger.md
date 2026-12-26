@@ -16,7 +16,7 @@
 | env-guards | 2 | 環境変数を生のまま数値や URL として読まない検査が通り、CI でも動く | `node --test scripts/no-raw-env-number.test.mjs scripts/no-raw-env-origin.test.mjs >/dev/null && grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE 'run: node --test scripts/\*\.test\.mjs'` | pass |  |
 | review-request-head | 2 | レビュー依頼の重複判定は HEAD の SHA で行い、コミット日時では行わない | `node --test scripts/review-request-head.test.mjs >/dev/null` | pass | #171 はコミット日時で依頼済みを判定し、日時取得に失敗すると過去の依頼で現 HEAD のレビューを省略した。 |
 | tests-ci | 3 | 全パッケージのテストが CI で動く | `grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE 'run: pnpm -r run test' && for f in $(git ls-files '*/package.json'); do node -e 'process.exit(require("./"+process.argv[1]).scripts.test==="vitest run"?0:1)' $f \|\| exit 1; done` | pass |  |
-| e2e-ci | 3 | API と Web を起動し、ブラウザで画面を操作するテストが CI で動く | `grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE 'playwright test\|verify-shift-log/helpers'` | fail | 今は verify-shift-log スキルで人かエージェントが動かすだけ。 |
+| e2e-ci | 3 | API と Web を起動し、ブラウザで画面を操作するテストが CI で動く | `grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE 'playwright test\|verify-shift-log/helpers'` | pass | `apps/web/e2e/`。MCP とエージェント向け API は対象外で、verify-shift-log スキルで確かめる。 |
 | postgres-tests | 3 | Postgres の保存先を、本物の Postgres を使って CI で確かめる | `grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE 'image: *["]?postgres' \|\| grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE 'pglite\|testcontainers'` | fail | 公開版の API は Postgres が必須。 |
 | property-tests | 3 | 秘密情報のマスクを、性質ベースのテストか fuzzing で確かめる | `git grep -qE 'from .(fast-check\|@fast-check/vitest)' -- 'packages/schema/src/redact*.test.ts'` | fail |  |
 | mutation-tests | 3 | 変異テストが CI で動く | `grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE '\bstryker\b'` | fail |  |
@@ -41,4 +41,5 @@
 ## 調査の記録
 
 - 2026-12-23: 初回の調査。28 行を追加した（pass 9、fail 18、manual 1）。すべての check を 2 回ずつ実行した。pass の行は、写しの中で安全策を外すと fail になることを、fail の行は、写しの中で安全策を足すと pass になることを確かめた。
+- 2026-12-25: 画面テスト（Playwright）を CI に足し、e2e-ci を pass にした。
 - 2026-12-25: #171 のレビュー依頼判定を HEAD SHA に直し、同じ判定がコミット日時に戻らない検査を足した。

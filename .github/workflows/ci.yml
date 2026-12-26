@@ -21,3 +21,5 @@ jobs:
       - run: pnpm -r run test
       - run: node --test scripts/*.test.mjs
       - run: pnpm typecheck
+      # 画面テスト。ubuntu-latest に入っている Chrome を使う。
+      - run: pnpm --filter @shift-log/web exec playwright test
