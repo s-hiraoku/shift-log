@@ -104,29 +104,23 @@ jobs:
             exit 0
           fi
 
-          # Skip if someone already commented "@codex review" at or after the current HEAD commit.
-          commit_date=$(gh api "repos/$REPO/commits/$HEAD_SHA" --jq '.commit.committer.date // ""' 2>/dev/null || true)
-          since_epoch=""
-          if [ -n "$commit_date" ]; then
-            since_epoch=$(date -u -d "$commit_date" +%s 2>/dev/null || true)
-          fi
-          already_requested=$(jq -r --arg since "$since_epoch" '
-            (($since | tonumber?) // null) as $since_ts
-            | [
-                .[]
-                | select((.body // "") | test("(^|\\s)@codex\\s+review(\\s|$)"; "i"))
-                | select(
-                    $since_ts == null
-                    or (((.created_at // "" | fromdateiso8601?) // null) as $ts | $ts != null and $ts >= $since_ts)
-                  )
-              ] | length > 0
+          # Skip only when this HEAD already has a request marker. Commit dates
+          # are not when a commit became HEAD, and a failed date lookup must not
+          # treat an older "@codex review" as covering the current commit.
+          already_requested=$(jq -r --arg sha "$HEAD_SHA" '
+            [
+              .[]
+              | select((.body // "") | test("(^|\\s)@codex\\s+review(\\s|$)"; "i"))
+              | select((.body // "") | test("<!--\\s*codex-review-request:v1\\s+" + $sha + "\\s*-->"))
+            ] | length > 0
           ' <<<"$comments")
           if [ "$already_requested" = "true" ]; then
             echo "Codex review was already requested for $HEAD_SHA; skipping"
             exit 0
           fi
 
-          if ! gh api -X POST "repos/$REPO/issues/$PR/comments" -f body='@codex review' --silent 2>/dev/null; then
+          request_body=$(printf '@codex review\n<!-- codex-review-request:v1 %s -->' "$HEAD_SHA")
+          if ! gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$request_body" --silent 2>/dev/null; then
             echo "::warning::Failed to post \"@codex review\" on PR #$PR; check CODEX_TRIGGER_TOKEN permissions"
             exit 0
           fi
