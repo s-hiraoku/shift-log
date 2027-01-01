@@ -274,16 +274,16 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.1
-        version: 2.2.0(hono@5.0.6)
+        version: 2.2.0(hono@5.0.8)
       '@hono/vercel':
         specifier: ^1.0.1
-        version: 1.0.1(hono@5.0.6)
+        version: 1.0.1(hono@5.0.8)
       '@shift-log/schema':
         specifier: workspace:*
         version: link:../../packages/schema
       hono:
         specifier: ^5.0.0
-        version: 5.0.6
+        version: 5.0.8
       pg:
         specifier: ^8.23.0
         version: 8.23.1
@@ -311,7 +311,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.1
-        version: 2.2.0(hono@5.0.6)
+        version: 2.2.0(hono@5.0.8)
       '@modelcontextprotocol/server':
         specifier: ^2.3.1
         version: 2.6.0
@@ -1204,8 +1204,8 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  hono@5.0.6:
-    resolution: {integrity: sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ==}
+  hono@5.0.8:
+    resolution: {integrity: sha512-aqbUkZnz3AJIBk7bjIOivW3rsoYTgU0lQkP7u9HoPLu3z773Qtiiz93mZ7sd4fhYv/s84uubDV9m29fkLy/LVg==}
     engines: {node: '>=22.12.0'}
 
   isexe@2.0.0:
@@ -1604,13 +1604,13 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@hono/node-server@2.2.0(hono@5.0.6)':
+  '@hono/node-server@2.2.0(hono@5.0.8)':
     dependencies:
-      hono: 5.0.6
+      hono: 5.0.8
 
-  '@hono/vercel@1.0.1(hono@5.0.6)':
+  '@hono/vercel@1.0.1(hono@5.0.8)':
     dependencies:
-      hono: 5.0.6
+      hono: 5.0.8
 
   '@img/colour@1.1.0':
     optional: true
@@ -2080,7 +2080,7 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  hono@5.0.6: {}
+  hono@5.0.8: {}
 
   isexe@2.0.0: {}
 
