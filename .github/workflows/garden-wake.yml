@@ -55,6 +55,8 @@ jobs:
             echo "::error::Control Plane must be owner/repo"
             exit 1
           fi
+          failed=0
           for event_type in $EVENT_TYPES; do
-            gh api -X POST "repos/$CONTROL_PLANE/dispatches" -f "event_type=$event_type"
+            gh api -X POST "repos/$CONTROL_PLANE/dispatches" -f "event_type=$event_type" || failed=1
           done
+          exit "$failed"
