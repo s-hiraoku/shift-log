@@ -22,6 +22,7 @@
 | mutation-tests | 3 | 変異テストが CI で動く | `grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE '\bstryker\b'` | fail |  |
 | retention-model | 4 | 生イベントが 48 時間を超えて残らないことを、受信、削除、要約のどの順番でも成り立つと CI が確かめる（有界な全数探索かモデル検査） | `git grep -qE 'services/api\|retention\|purge' -- '*.tla' '*.qnt' '*.als' '*.lean' '*.dfy' '*verify[_-]invariants.*' && grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE 'tlc\|quint\|alloy\|lake \|dafny\|verify[_-]invariants'` | fail | 今は例を挙げたテストだけ。 |
 | fail-closed-start | 5 | トークンが未設定なら、API は 2 つの入口（server.ts と vercel.ts）のどちらでも起動を拒む（開発用の SHIFTLOG_ALLOW_INSECURE_DEV=1 のときを除く） | `for f in services/api/src/server.ts services/api/src/vercel.ts; do grep -q '^ *assertAuthConfigured();' $f \|\| exit 1; done && git grep -q 'assertAuthConfigured' -- services/api/src/middleware/auth.test.ts` | pass | 起動を拒む動き自体は、auth.test.ts が開発用の変数を消した状態で確かめる。 |
+| wake-dispatch-independent | 5 | ワーカー PR の終了時、実装と PR の世話の起床通知は、一方が失敗してももう一方を送る | `node --test scripts/garden-wake-dispatch.test.mjs >/dev/null` | pass | #174 は最初の gh api が失敗するとループが止まり、もう一方を送らなかった。生成元は garden #154 で直したが、この repo の生成ファイルは作り直されていなかった。 |
 | request-id | 5 | API の監査の記録と 500 エラーの記録を、リクエスト ID でつなげる | `grep -qiE 'request-?id' services/api/src/app.ts && grep -qiE 'request-?id' services/api/src/lib/audit.ts` | fail |  |
 | same-command | 6 | CI の検査をすべて動かす 1 つの pnpm スクリプトがあり、CI も同じものを使う | `grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE 'run: pnpm (run )?verify$' && node -e 'const s=require("./package.json").scripts.verify??"";process.exit(["pnpm --filter @shift-log/schema build","pnpm -r run test","node --test scripts/*.test.mjs","pnpm typecheck"].every(c=>s.split(/ *&& */).includes(c))?0:1)'` | fail | スクリプトの名前は verify とする。今は 4 つのコマンドを別々に打つ。 |
 | build-ci | 6 | 全パッケージの本番ビルド（Next.js を含む）が CI で動く | `grep -hvE '^ *(#\|(- )?name:\|(- )?(run: *)?echo )' .github/workflows/*.yml \| grep -qE 'run: pnpm (build\|-r run build)$'` | fail | CI がビルドするのは packages/schema だけ。 |
@@ -43,3 +44,4 @@
 - 2026-12-23: 初回の調査。28 行を追加した（pass 9、fail 18、manual 1）。すべての check を 2 回ずつ実行した。pass の行は、写しの中で安全策を外すと fail になることを、fail の行は、写しの中で安全策を足すと pass になることを確かめた。
 - 2026-12-25: 画面テスト（Playwright）を CI に足し、e2e-ci を pass にした。
 - 2026-12-25: #171 のレビュー依頼判定を HEAD SHA に直し、同じ判定がコミット日時に戻らない検査を足した。
+- 2027-01-01: #174 の起床通知を、一方の送信失敗でもう一方を止めない形に直し、同じ止まり方が戻らない検査を足した。
